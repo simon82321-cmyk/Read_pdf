@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AI Read PDF · 智能重排閱讀器</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+        body{font-family:'Noto Sans TC',system-ui,sans-serif;line-height:1.85;margin:0;padding:0;background:#f8f9fa;color:#222;overflow-x:hidden;transition:background .3s,color .3s;padding-bottom:100px}
+        body.night{background:#121212;color:#eee}
+        body.fullscreen .header,body.fullscreen .full-screen-btn,body.fullscreen .controls,body.fullscreen .file-upload-area,body.fullscreen .ad-footer{display:none!important}
+        .header{position:sticky;top:0;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.12);padding:12px 15px;display:flex;align-items:center;justify-content:space-between;z-index:1000;padding-top:max(12px,env(safe-area-inset-top));padding-left:max(15px,env(safe-area-inset-left));padding-right:max(15px,env(safe-area-inset-right))}
+        body.night .header{background:#1e1e1e}
+        .title{font-size:1.4rem;font-weight:700;color:#0066cc;display:flex;align-items:center;gap:8px}
+        .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+        .slider-group{display:flex;align-items:center;gap:6px;background:#f1f3f5;padding:6px 12px;border-radius:9999px;font-size:.9rem;white-space:nowrap}
+        body.night .slider-group{background:#333;color:#ddd}
+        input[type="range"]{accent-color:#0066cc;width:110px}
+        .value{font-family:monospace;background:#fff;padding:3px 8px;border-radius:6px;min-width:42px;text-align:center;font-size:.95rem}
+        body.night .value{background:#333;color:#eee}
+        button{background:#0066cc;color:white;border:none;padding:8px 14px;border-radius:9999px;font-weight:500;cursor:pointer;transition:opacity .2s}
+        button:active{opacity:.7}
+        body.night button{background:#004d99}
+        .file-upload-area{display:flex;justify-content:center;padding:30px 20px;background:#eef2f7;margin:20px 15px;border-radius:20px;border:2px dashed #0066cc;cursor:pointer;transition:background .2s}
+        body.night .file-upload-area{background:#1e1e1e;border-color:#66a3ff}
+        .file-upload-area:hover{background:#d9e2f2}
+        .file-upload-area input{display:none}
+        .reader{max-width:900px;margin:0 auto;padding:15px 15px 100px;background:white;min-height:100vh}
+        body.night .reader{background:#121212}
+        .text-block{margin-bottom:1.2rem;padding:0 4px;transition:font-size .15s ease;word-break:break-word}
+        .text-block.title{font-weight:700;margin-top:1.8rem;margin-bottom:1rem;color:#0055bb}
+        body.night .text-block.title{color:#8cc4ff}
+        .chart-group{margin:2.2rem 0;padding:16px;background:#f1f3f5;border-radius:16px;cursor:zoom-in;transition:background .3s}
+        body.night .chart-group{background:#1e1e1e}
+        .chart-group img{max-width:100%;height:auto;border-radius:10px;display:block;margin:0 auto}
+        .chart-caption{margin-top:10px;text-align:center;font-size:.95rem;color:#0066cc;font-weight:500}
+        body.night .chart-caption{color:#8cc4ff}
+        .page-separator{height:1px;background:linear-gradient(to right,transparent,#ddd,transparent);margin:3rem 0;position:relative}
+        body.night .page-separator{background:linear-gradient(to right,transparent,#444,transparent)}
+        .page-separator::after{content:"第 " attr(data-page) " 頁";position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:white;padding:0 20px;color:#888;font-size:.85rem;font-weight:500}
+        body.night .page-separator::after{background:#121212;color:#bbb}
+        .full-screen-btn{position:fixed;bottom:max(25px,env(safe-area-inset-bottom));right:max(25px,env(safe-area-inset-right));background:#0066cc;color:white;width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,102,204,.4);z-index:2000;font-size:1.6rem;transition:all .3s;cursor:pointer;user-select:none;border:none}
+        .lightbox{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.92);z-index:10000;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s ease;padding:20px}
+        .lightbox.show{opacity:1;pointer-events:auto}
+        .lightbox img{max-width:95%;max-height:90vh;object-fit:contain;border-radius:8px;cursor:zoom-out}
+        .lightbox-close{position:absolute;top:20px;right:25px;color:white;font-size:36px;cursor:pointer;background:rgba(0,0,0,.4);width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+        .loading{text-align:center;padding:40px;font-size:1.2rem;color:#0066cc}
+        .ad-footer{position:fixed;bottom:0;left:0;right:0;height:100px;background:#fff;border-top:1px solid #ddd;display:flex;align-items:center;justify-content:center;z-index:1500;padding-bottom:env(safe-area-inset-bottom)}
+        body.night .ad-footer{background:#1e1e1e;border-color:#333}
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="title">📘 AI Read PDF</div>
+    <div class="controls">
+        <div class="slider-group">
+            <span>字體</span>
+            <input type="range" id="fontSlider" min="14" max="32" value="17" step="1">
+            <span id="fontVal" class="value">17px</span>
+        </div>
+        <button onclick="resetFont()">↺ 重設</button>
+        <button onclick="toggleNightMode()" id="nightBtn">🌙</button>
+        <button onclick="toggleFullScreen()" id="fsBtn">⛶</button>
+    </div>
+</div>
+
+<div class="file-upload-area" onclick="document.getElementById('fileInput').click()">
+    <div style="text-align:center;">
+        <div style="font-size:2.5rem;">📂</div>
+        <div style="font-size:1.2rem;font-weight:500;margin-top:8px;">點擊或拖拽上傳 PDF</div>
+        <div style="font-size:0.9rem;opacity:0.7;margin-top:5px;">內容順序重排 · 圖表可放大</div>
+        <input type="file" id="fileInput" accept=".pdf,application/pdf" />
+    </div>
+</div>
+
+<div class="reader" id="reader">
+    <div style="text-align:center;padding:60px 20px;color:#888;">
+        ⬆️ 請上傳一個 PDF 檔案開始閱讀
+    </div>
+</div>
+
+<div class="full-screen-btn" id="fsBtnBig" onclick="toggleFullScreen()">⛶</div>
+
+<div class="ad-footer" id="adFooter">
+    <div style="color:#666;">Google 廣告區域（審核後自動顯示）</div>
+</div>
+
+<div class="lightbox" id="lightbox">
+    <span class="lightbox-close">&times;</span>
+    <img id="lightboxImg" src="" alt="預覽">
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+const readerDiv=document.getElementById('reader');
+const fileInput=document.getElementById('fileInput');
+const fontSlider=document.getElementById('fontSlider');
+const fontVal=document.getElementById('fontVal');
+const lightbox=document.getElementById('lightbox');
+const lightboxImg=document.getElementById('lightboxImg');
+const closeBtn=document.querySelector('.lightbox-close');
+
+function applyFontSize(){const size=fontSlider.value+'px';fontVal.textContent=fontSlider.value+'px';document.querySelectorAll('.text-block').forEach(el=>{el.style.fontSize=size})}
+fontSlider.addEventListener('input',applyFontSize);
+window.resetFont=()=>{fontSlider.value=17;applyFontSize()};
+window.toggleNightMode=()=>{document.body.classList.toggle('night');const isNight=document.body.classList.contains('night');document.getElementById('nightBtn').textContent=isNight?'☀️':'🌙'};
+
+function updateFullscreenUI(){const isFull=!!(document.fullscreenElement||document.webkitFullscreenElement);const big=document.getElementById('fsBtnBig');const top=document.getElementById('fsBtn');if(isFull){document.body.classList.add('fullscreen');big.innerHTML='✕';top.innerHTML='✕'}else{document.body.classList.remove('fullscreen');big.innerHTML='⛶';top.innerHTML='⛶'}}
+window.toggleFullScreen=()=>{if(!document.fullscreenElement&&!document.webkitFullscreenElement){document.documentElement.requestFullscreen?.()||document.documentElement.webkitRequestFullscreen?.()}else{document.exitFullscreen?.()||document.webkitExitFullscreen?.()}};
+document.addEventListener('fullscreenchange',updateFullscreenUI);
+document.addEventListener('webkitfullscreenchange',updateFullscreenUI);
+
+function closeLightbox(){lightbox.classList.remove('show');document.body.style.overflow=''}
+lightbox.addEventListener('click',e=>{if(e.target===lightbox||e.target===closeBtn)closeLightbox()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLightbox()});
+
+function bindChartClick(){document.querySelectorAll('.chart-group').forEach(el=>{el.onclick=()=>{const img=el.querySelector('img');if(img){lightboxImg.src=img.src;lightbox.classList.add('show');document.body.style.overflow='hidden'}}})}
+
+async function parseAndRenderPDF(file){readerDiv.innerHTML='<div class="loading">⏳ 正在解析 PDF，請稍候...</div>';try{const buf=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:buf}).promise;const totalPages=pdf.numPages;readerDiv.innerHTML='';
+for(let pageNum=1;pageNum<=totalPages;pageNum++){const page=await pdf.getPage(pageNum);const content=await page.getTextContent();const viewport=page.getViewport({scale:2});
+const sep=document.createElement('div');sep.className='page-separator';sep.dataset.page=pageNum;readerDiv.appendChild(sep);
+const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:ctx,viewport}).promise;const imgUrl=canvas.toDataURL('image/jpeg',0.85);
+const chart=document.createElement('div');chart.className='chart-group';chart.innerHTML=`<img src="${imgUrl}" alt="第${pageNum}頁圖表"><div class="chart-caption">第 ${pageNum} 頁圖表</div>`;readerDiv.appendChild(chart);
+content.items.forEach(item=>{const text=item.str?.trim();if(!text)return;const div=document.createElement('div');div.className='text-block';div.textContent=text;const fontSize=Math.hypot(item.transform[0],item.transform[1]);if(fontSize>17)div.classList.add('title');readerDiv.appendChild(div)})}
+applyFontSize();bindChartClick()}catch(err){console.error(err);readerDiv.innerHTML=`<div style="text-align:center;padding:40px;color:red;">解析失敗：${err.message}</div>`}}
+
+fileInput.addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;document.querySelector('.file-upload-area').style.display='none';await parseAndRenderPDF(f)});
+const area=document.querySelector('.file-upload-area');
+area.addEventListener('dragover',e=>{e.preventDefault();area.style.background='#cce0ff'});
+area.addEventListener('dragleave',()=>area.style.background='');
+area.addEventListener('drop',async e=>{e.preventDefault();area.style.background='';const f=e.dataTransfer.files[0];if(f&&f.type==='application/pdf'){area.style.display='none';await parseAndRenderPDF(f)}else{alert('請上傳 PDF 檔案')}});
+updateFullscreenUI();
+</script>
+</body>
+</html>
+='');
+area.addEventListener('drop',async e=>{e.preventDefault();area.style.background='';const f=e.dataTransfer.files[0];if(f&&f.type==='application/pdf'){area.style.display='none';await parseAndRenderPDF(f)}else{alert('請上傳 PDF 檔案')}});
+updateFullscreenUI();
+</script>
+</body>
+</html>
